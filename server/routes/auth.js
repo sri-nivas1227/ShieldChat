@@ -11,30 +11,30 @@ function signToken(user) {
 }
 
 // POST /api/auth/register
+// Body: { username, password, publicKey }
 router.post("/register", async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, publicKey } = req.body;
 
-    if (!username || !password) {
+    if (!username || !password)
       return res.status(400).json({ error: "Username and password are required." });
-    }
-    if (username.trim().length < 2) {
+    if (username.trim().length < 2)
       return res.status(400).json({ error: "Username must be at least 2 characters." });
-    }
-    if (password.length < 6) {
+    if (password.length < 6)
       return res.status(400).json({ error: "Password must be at least 6 characters." });
-    }
+    if (!publicKey)
+      return res.status(400).json({ error: "Public key is required." });
 
     const existing = await User.findOne({
       username: { $regex: new RegExp(`^${username.trim()}$`, "i") },
     });
-    if (existing) {
+    if (existing)
       return res.status(409).json({ error: "Username already taken." });
-    }
 
     const user = await User.create({
       username: username.trim(),
-      passwordHash: password, // pre-save hook will hash this
+      passwordHash: password,
+      publicKey,
     });
 
     const token = signToken(user);
@@ -46,24 +46,29 @@ router.post("/register", async (req, res) => {
 });
 
 // POST /api/auth/login
+// Body: { username, password }
+// Optionally accepts { publicKey } to rotate/set a key after login
 router.post("/login", async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, publicKey } = req.body;
 
-    if (!username || !password) {
+    if (!username || !password)
       return res.status(400).json({ error: "Username and password are required." });
-    }
 
     const user = await User.findOne({
       username: { $regex: new RegExp(`^${username.trim()}$`, "i") },
     });
-    if (!user) {
+    if (!user)
       return res.status(401).json({ error: "Invalid username or password." });
-    }
 
     const valid = await user.verifyPassword(password);
-    if (!valid) {
+    if (!valid)
       return res.status(401).json({ error: "Invalid username or password." });
+
+    // If client is re-sending their public key (e.g. after clearing storage), update it
+    if (publicKey && publicKey !== user.publicKey) {
+      user.publicKey = publicKey;
+      await user.save();
     }
 
     const token = signToken(user);

@@ -15,6 +15,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // RSA-OAEP public key in JWK format (JSON string)
+    // Private key NEVER stored here — lives only in user's localStorage
+    publicKey: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -25,12 +31,10 @@ userSchema.pre("save", async function () {
   this.passwordHash = await bcrypt.hash(this.passwordHash, 12);
 });
 
-// Verify password
 userSchema.methods.verifyPassword = function (plainText) {
   return bcrypt.compare(plainText, this.passwordHash);
 };
 
-// Never expose the hash
 userSchema.methods.toSafeObject = function () {
   return { id: this._id.toString(), username: this.username };
 };
